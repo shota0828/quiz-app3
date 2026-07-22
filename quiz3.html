@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高度な 〇✕単語帳</title>
+    <style>
+        :root {
+            --primary-color: #4a90e2;
+            --correct-color: #ff4d4d;
+            --wrong-color: #4d79ff;
+            --flag-color: #f39c12;
+            --bg-color: #f0f2f5;
+        }
+        body { font-family: sans-serif; background: var(--bg-color); margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        .container { max-width: 600px; width: 100%; background: white; padding: 20px; border-radius: 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: var(--primary-color); font-size: 1.5rem; }
+        
+        .hidden { display: none !important; }
+
+        /* モード選択 */
+        .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+        .menu-btn { padding: 15px 10px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; background: #eee; transition: 0.2s; }
+        .menu-btn:hover { background: #ddd; }
+        .menu-btn.active { background: var(--primary-color); color: white; }
+
+        /* クイズエリア */
+        .quiz-card { border: 2px solid #eee; border-radius: 12px; padding: 20px; min-height: 120px; position: relative; margin-bottom: 15px; }
+        .flag-btn { position: absolute; top: 10px; right: 10px; font-size: 1.5rem; cursor: pointer; border: none; background: none; filter: grayscale(1); }
+        .flag-btn.active { filter: grayscale(0); }
+        .question-text { font-size: 1.2rem; font-weight: bold; text-align: center; margin-top: 10px; }
+
+        .btn-group { display: flex; gap: 20px; justify-content: center; }
+        .btn-circle { width: 80px; height: 80px; border-radius: 50%; border: none; font-size: 2rem; cursor: pointer; color: white; }
+        .btn-maru { background: var(--correct-color); }
+        .btn-batsu { background: var(--wrong-color); }
+
+        /* 結果表示 */
+        .summary-card { text-align: center; padding: 20px; background: #f9f9f9; border-radius: 12px; }
+        .score-big { font-size: 3rem; font-weight: bold; color: var(--primary-color); }
+        
+        /* 共有・管理 */
+        .admin-section { margin-top: 40px; border-top: 2px solid #eee; padding-top: 20px; }
+        .input-group { margin-bottom: 15px; }
+        label { display: block; font-size: 0.9rem; font-weight: bold; margin-bottom: 4px; }
+        input, textarea, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; }
+        .action-btn { background: var(--primary-color); color: white; border: none; padding: 12px; width: 100%; border-radius: 6px; cursor: pointer; font-weight: bold; margin-top: 10px; }
+        
+        .q-list { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 0.8rem; }
+        .q-list th, .q-list td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>〇✕単語帳 Pro</h1>
+
+    <!-- 1. 出題モード選択 -->
+    <div id="mode-selection">
+        <p style="text-align: center; font-size: 0.9rem;">出題モードを選んでください</p>
+        <div class="menu-grid">
+            <button class="menu-btn" onclick="startQuiz('all')">全問題</button>
+            <button class="menu-btn" onclick="startQuiz('wrong')">間違えた問題のみ</button>
+            <button class="menu-btn" onclick="startQuiz('flagged')">チェックのみ</button>
+            <button class="menu-btn" onclick="startQuiz('both')">間違い＋チェック</button>
+        </div>
+    </div>
+
+    <!-- 2. クイズ画面 -->
+    <div id="quiz-view" class="hidden">
+        <div id="progress" style="text-align:center; font-size: 0.8rem; color: #777; margin-bottom: 5px;"></div>
+        <div class="quiz-card">
+            <button id="flag-toggle" class="flag-btn" onclick="toggleFlag()">🚩</button>
+            <div id="q-display" class="question-text"></div>
+        </div>
+        
+        <div id="answer-buttons" class="btn-group">
+            <button class="btn-circle btn-maru" onclick="handleAnswer(true)">〇</button>
+            <button class="btn-circle btn-batsu" onclick="handleAnswer(false)">✕</button>
+        </div>
+
+        <div id="result-display" class="hidden">
+            <div id="result-msg" style="text-align:center; font-weight:bold; padding: 10px; border-radius: 8px;"></div>
+            <div id="expl-display" style="background:#f0f0f0; padding:15px; border-radius:8px; margin:10px 0; font-size:0.9rem;"></div>
+            <button class="action-btn" onclick="nextQuestion()">次の問題へ</button>
+        </div>
+    </div>
+
+    <!-- 3. 全問終了後のスコア表示 -->
+    <div id="summary-view" class="hidden">
+        <div class="summary-card">
+            <h3>学習お疲れ様でした！</h3>
+            <div class="score-big" id="final-score">0%</div>
+            <p id="score-details"></p>
+            <button class="action-btn" onclick="location.reload()">メニューに戻る</button>
+        </div>
+    </div>
+
+    <!-- 4. 管理・共有エリア -->
+    <div class="admin-section" id="admin-area">
+        <h3>問題の追加・管理</h3>
+        <div class="input-group">
+            <label>問題文</label>
+            <textarea id="input-q" rows="2"></textarea>
+            <label>正解</label>
+            <select id="input-a"><option value="true">〇</option><option value="false">✕</option></select>
+            <label>解説</label>
+            <textarea id="input-e" rows="2"></textarea>
+            <button class="action-btn" onclick="addQuestion()">保存する</button>
+        </div>
+
+        <div style="background:#eef; padding:15px; border-radius:8px; margin-top:20px;">
+            <label>共有用パスワード（必須）</label>
+            <input type="text" id="share-pw" placeholder="受け取る人に伝える合言葉">
+            <button class="action-btn" style="background:#27ae60;" onclick="generateShareLink()">パスワード付き共有URLを作成</button>
+        </div>
+
+        <table class="q-list">
+            <thead><tr><th>問題</th><th>状態</th><th>消去</th></tr></thead>
+            <tbody id="q-list-body"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    // データ構造
+    let masterQuestions = []; // {id, q, a, e, flagged, lastWrong}
+    let quizQueue = [];
+    let currentIndex = 0;
+    let sessionCorrectCount = 0;
+
+    window.onload = () => {
+        // 共有データのチェック
+        const urlParams = new URLSearchParams(window.location.search);
+        const sharedData = urlParams.get('data');
+        if (sharedData) {
+            handleSharedData(sharedData);
+            return;
+        }
+
+        const saved = localStorage.getItem('pro_quiz_data');
+        if (saved) masterQuestions = JSON.parse(saved);
+        updateList();
+    };
+
+    // クイズ開始
+    function startQuiz(mode) {
+        if (masterQuestions.length === 0) return alert("問題がありません。");
+
+        if (mode === 'all') {
+            quizQueue = [...masterQuestions];
+        } else if (mode === 'wrong') {
+            quizQueue = masterQuestions.filter(q => q.lastWrong);
+        } else if (mode === 'flagged') {
+            quizQueue = masterQuestions.filter(q => q.flagged);
+        } else if (mode === 'both') {
+            quizQueue = masterQuestions.filter(q => q.lastWrong || q.flagged);
+        }
+
+        if (quizQueue.length === 0) return alert("対象の問題がありません。");
+
+        quizQueue.sort(() => Math.random() - 0.5);
+        currentIndex = 0;
+        sessionCorrectCount = 0;
+        
+        document.getElementById('mode-selection').classList.add('hidden');
+        document.getElementById('admin-area').classList.add('hidden');
+        document.getElementById('quiz-view').classList.remove('hidden');
+        showQuestion();
+    }
+
+    function showQuestion() {
+        const q = quizQueue[currentIndex];
+        document.getElementById('progress').innerText = `${currentIndex + 1} / ${quizQueue.length}`;
+        document.getElementById('q-display').innerText = q.q;
+        document.getElementById('flag-toggle').classList.toggle('active', !!q.flagged);
+        document.getElementById('answer-buttons').classList.remove('hidden');
+        document.getElementById('result-display').classList.add('hidden');
+    }
+
+    function handleAnswer(userAns) {
+        const q = quizQueue[currentIndex];
+        const isCorrect = (userAns === q.a);
+        
+        // 状態更新（マスターデータを探して更新）
+        const masterQ = masterQuestions.find(mq => mq.id === q.id);
+        if (isCorrect) {
+            sessionCorrectCount++;
+            if (masterQ) masterQ.lastWrong = false;
+        } else {
+            if (masterQ) masterQ.lastWrong = true;
+        }
+        saveData();
+
+        const resMsg = document.getElementById('result-msg');
+        resMsg.innerText = isCorrect ? "正解！" : "不正解...";
+        resMsg.style.background = isCorrect ? "#ffe6e6" : "#e6edff";
+        resMsg.style.color = isCorrect ? "red" : "blue";
+        
+        document.getElementById('expl-display').innerText = "【解説】\n" + q.e;
+        document.getElementById('answer-buttons').classList.add('hidden');
+        document.getElementById('result-display').classList.remove('hidden');
+    }
+
+    function nextQuestion() {
+        currentIndex++;
+        if (currentIndex < quizQueue.length) {
+            showQuestion();
+        } else {
+            showSummary();
+        }
+    }
+
+    function showSummary() {
+        document.getElementById('quiz-view').classList.add('hidden');
+        document.getElementById('summary-view').classList.remove('hidden');
+        const percent = Math.round((sessionCorrectCount / quizQueue.length) * 100);
+        document.getElementById('final-score').innerText = percent + "%";
+        document.getElementById('score-details').innerText = `${quizQueue.length}問中 ${sessionCorrectCount}問正解`;
+    }
+
+    // チェック（フラグ）切り替え
+    function toggleFlag() {
+        const q = quizQueue[currentIndex];
+        const masterQ = masterQuestions.find(mq => mq.id === q.id);
+        if (masterQ) {
+            masterQ.flagged = !masterQ.flagged;
+            document.getElementById('flag-toggle').classList.toggle('active', masterQ.flagged);
+            saveData();
+            updateList();
+        }
+    }
+
+    // 管理機能
+    function addQuestion() {
+        const q = document.getElementById('input-q').value.trim();
+        const a = document.getElementById('input-a').value === "true";
+        const e = document.getElementById('input-e').value.trim();
+        if (!q) return;
+        
+        masterQuestions.push({ id: Date.now(), q, a, e, flagged: false, lastWrong: false });
+        saveData();
+        updateList();
+        document.getElementById('input-q').value = "";
+        document.getElementById('input-e').value = "";
+    }
+
+    function deleteQuestion(id) {
+        masterQuestions = masterQuestions.filter(mq => mq.id !== id);
+        saveData();
+        updateList();
+    }
+
+    function updateList() {
+        const tbody = document.getElementById('q-list-body');
+        tbody.innerHTML = "";
+        masterQuestions.forEach(mq => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${mq.q.substring(0,10)}..</td>
+                <td>${mq.lastWrong ? '❌' : ''}${mq.flagged ? '🚩' : ''}</td>
+                <td><button onclick="deleteQuestion(${mq.id})">削</button></td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    function saveData() {
+        localStorage.setItem('pro_quiz_data', JSON.stringify(masterQuestions));
+    }
+
+    // --- 共有機能（パスワード付き） ---
+    function generateShareLink() {
+        const pw = document.getElementById('share-pw').value;
+        if (!pw) return alert("共有にはパスワード設定が必要です。");
+        
+        const data = { questions: masterQuestions, pw: pw };
+        const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+        const url = window.location.origin + window.location.pathname + "?data=" + encoded;
+        
+        navigator.clipboard.writeText(url).then(() => alert("パスワード付き共有URLをコピーしました！"));
+    }
+
+    function handleSharedData(encoded) {
+        try {
+            const decoded = JSON.parse(decodeURIComponent(escape(atob(encoded))));
+            const inputPw = prompt("共有された問題を開くためのパスワードを入力してください");
+            
+            if (inputPw === decoded.pw) {
+                if (confirm(decoded.questions.length + "問の問題を読み込みますか？（現在のデータは消去されます）")) {
+                    masterQuestions = decoded.questions;
+                    saveData();
+                    location.href = window.location.pathname; // URLをきれいにする
+                }
+            } else {
+                alert("パスワードが違います。読み込みを中止しました。");
+                location.href = window.location.pathname;
+            }
+        } catch (e) {
+            alert("データの解析に失敗しました。");
+        }
+    }
+</script>
+
+</body>
+</html>
